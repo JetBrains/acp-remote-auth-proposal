@@ -7,6 +7,7 @@ import {
   type CreateElicitationRequest,
 } from "@agentclientprotocol/sdk";
 import { prepareAttempt, type AuthAttempt, type Scenario } from "./scenarios.js";
+import { cleanup } from "./cleanup.js";
 
 export interface AgentOptions {
   scenario: Scenario;
@@ -76,7 +77,7 @@ export async function authenticate(
     }
     throw error;
   } finally {
-    await attempt?.close();
+    await cleanup(() => attempt?.close());
   }
 
   if (context.signal.aborted) {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { cleanup } from "../cleanup.js";
 import { loopbackOrigin } from "../loopback.js";
 import { listen, requestUrl, sendJson, sendRedirect, type HttpServer } from "../http.js";
 import { createLogin, removeLogin, type ProviderLogin } from "../identity-provider-client.js";
@@ -22,10 +23,10 @@ export async function prepareRedirectAttempt(issuer: string, signal: AbortSignal
   let callbackVisited = false;
 
   async function close(): Promise<void> {
-    await Promise.all(servers.map(server => server.close()));
-    if (login) {
-      await removeLogin(issuer, login);
-    }
+    await cleanup(
+      ...servers.map(server => () => server.close()),
+      () => login ? removeLogin(issuer, login) : undefined,
+    );
   }
 
   try {
