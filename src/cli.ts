@@ -103,7 +103,7 @@ async function main(): Promise<void> {
 
   const loopbackHost = values["loopback-host"] ?? "127.0.0.1";
   if (!isLoopbackHost(loopbackHost)) {
-    throw new Error("loopback-host must be a literal IPv4 loopback address or ::1.");
+    throw new Error("loopback-host must be 127.0.0.1 or ::1.");
   }
 
   const options: AgentOptions = {

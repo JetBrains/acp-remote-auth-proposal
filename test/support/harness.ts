@@ -49,7 +49,7 @@ class Inbox<T> {
 
 const remoteCapabilities: ClientCapabilities = {
   elicitation: { url: {} },
-  _meta: { "user-colocated": false, "loopback-endpoints": true },
+  _meta: { "user-colocated": false, "loopback-ports": true },
 };
 
 /** Connects an SDK client to a real agent process and records the wire messages. */

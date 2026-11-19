@@ -13,7 +13,7 @@ export async function prepareLoopbackAttempt(host: string): Promise<AuthAttempt>
 
   return {
     url: signInPage.url,
-    endpoints: [signInPage.address],
+    ports: [signInPage.address.port],
     message: "Complete the example sign-in in your browser.",
     waitForApproval: signInPage.waitForApproval,
     close: signInPage.close,

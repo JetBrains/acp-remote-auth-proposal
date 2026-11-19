@@ -14,7 +14,7 @@ export async function preparePollingAttempt(
 
   return {
     url: new URL(login.path, issuer).href,
-    endpoints: [],
+    ports: [],
     message,
     waitForApproval: signal => waitForLoginApproval(issuer, login, signal),
     close: () => removeLogin(issuer, login),

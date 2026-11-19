@@ -40,7 +40,8 @@ Start sign-in from the ACP client. On the browser page, select **Complete sign-i
 After authentication, send a prompt. The mock returns a fixed confirmation message.
 
 To use an IPv6 listener, add `--loopback-host ::1` to the agent arguments. The default is `127.0.0.1`.
-The browser URL uses `[::1]`, and the endpoint metadata uses `"host": "::1"`.
+The browser URL uses `[::1]`. The `loopback-ports` metadata contains only port numbers.
+Agent listeners accept only `127.0.0.1` or `::1`.
 
 For loopback and redirect scenarios, the client must advertise:
 
@@ -49,7 +50,7 @@ For loopback and redirect scenarios, the client must advertise:
   "elicitation": { "url": {} },
   "_meta": {
     "user-colocated": false,
-    "loopback-endpoints": true
+    "loopback-ports": true
   }
 }
 ```
@@ -62,7 +63,7 @@ A real vendor should preserve its existing colocated authentication flow.
 
 Set `--scenario` in the agent arguments:
 
-| Scenario | Browser flow | Declared endpoints |
+| Scenario | Browser flow | Declared ports |
 | --- | --- | --- |
 | `loopback` | Local sign-in page | One |
 | `redirect` | Identity provider → local callback → local license page | Two |
@@ -87,7 +88,9 @@ The device scenario includes the verification code in both the URL and the elici
 ## Remote setup
 
 Run the agent on the remote backend. Run the ACP client and browser on the user's machine.
-The client must forward each declared port to its exact `host` on the agent machine before opening the URL.
+Before opening the URL, the client prepares forwarding for every declared port on both loopback addresses.
+Connections to `127.0.0.1` forward to `127.0.0.1` on the agent machine. Connections to `::1` forward to `::1`.
+Each connection preserves its port. The client uses these fixed mappings without hostname resolution or address probing.
 All listeners must remain available until the authentication request settles.
 
 For `device`, `polling`, and `redirect`, run the identity provider at an address reachable by both machines.
@@ -95,7 +98,7 @@ Use `--host <address>` to select its interface. The default binds only to `127.0
 Use a trusted HTTPS endpoint in front of it when testing a client's HTTPS URL policy.
 The local HTTP endpoint is only a fixture. Do not weaken the client's production URL policy for it.
 
-The issuer is not an agent callback listener and must not enter `loopback-endpoints`.
+The issuer is not an agent callback listener and must not enter `loopback-ports`.
 Never treat `127.0.0.1` on the remote backend as the browser's identity provider address.
 
 ## Cancel and retry
@@ -111,8 +114,8 @@ A completed browser response needs no scripts or further requests after the list
 ## How the agent implements the proposal
 
 The ACP handlers in [src/agent.ts](src/agent.ts) check the client capabilities and delegate sign-in to [src/authentication.ts](src/authentication.ts).
-That handler prepares the chosen scenario, sends its URL and endpoints through ACP, and waits for approval.
+That handler prepares the chosen scenario, sends its URL and ports through ACP, and waits for approval.
 It then reports completion and releases the attempt's resources. It also handles cancellation and timeout.
 
 For a simple example, see [src/scenarios/loopback.ts](src/scenarios/loopback.ts).
-It supplies the sign-in page, the listener address and port, and the operations to wait for approval and close the listener.
+It supplies the sign-in page, the listener port, and the operations to wait for approval and close the listener.

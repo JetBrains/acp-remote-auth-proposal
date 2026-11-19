@@ -1,7 +1,7 @@
 # Proposal: Browser Authentication for Remote ACP Agents
 
 Status: Draft for agent vendors
-Date: 2026-11-17
+Date: 2026-11-19
 
 ## The proposal
 
@@ -13,13 +13,13 @@ The user's IDE and browser run on their laptop.
 The agent tries to open a browser on the remote machine, or waits for a callback that the user's browser cannot reach.
 A routine sign-in becomes a manual setup task: finding a URL in logs, copying it into a browser, or configuring port forwarding.
 
-We propose that the agent send the sign-in URL and the addresses and ports of any required listeners to the IDE through ACP.
+We propose that the agent send the sign-in URL and any required loopback ports to the IDE through ACP.
 The IDE opens the URL in the user's browser and forwards connections to those ports on the remote machine.
 The user completes sign-in in their browser, and the agent reports the result through ACP.
 
 We ask vendors to expose their existing browser authentication flow through ACP:
 
-1. Report the sign-in URL and any required loopback endpoints, each with a host and port.
+1. Report the sign-in URL and any required loopback ports.
 2. Keep the authentication request active while the user signs in.
 3. Report the result and handle cancellation through ACP.
 
@@ -27,7 +27,7 @@ JetBrains will implement the client support: opening the user's browser, forward
 Vendors keep their existing identity provider integration and credential handling.
 
 The examples below use ACP v1 URL elicitation, as supported by TypeScript SDK 2.4.0.
-`user-colocated` and `loopback-endpoints` are proposed [`_meta` extensions][ACP extensibility].
+`user-colocated` and `loopback-ports` are proposed [`_meta` extensions][ACP extensibility].
 
 ## When to use this flow
 
@@ -39,19 +39,19 @@ The agent receives the client capabilities in the `initialize` request:
     "elicitation": { "url": {} },
     "_meta": {
       "user-colocated": false,
-      "loopback-endpoints": true
+      "loopback-ports": true
     }
   }
 }
 ```
 
 When the agent receives `elicitation.url` and `user-colocated: false` from a client, it sends the browser flow through ACP.
-If the flow needs loopback forwarding, the agent also requires `loopback-endpoints: true`.
-This capability confirms that the client understands the endpoint format and forwarding rules below.
+If the flow needs loopback forwarding, the agent also requires `loopback-ports: true`.
+This capability confirms that the client understands the port format and forwarding rules below.
 
 The authentication sequence is:
 
-1. The agent sends the sign-in URL and required endpoints through an ACP URL elicitation request during `authenticate`.
+1. The agent sends the sign-in URL and required ports through an ACP URL elicitation request during `authenticate`.
 2. The client opens the user's browser and forwards connections to the declared ports.
 3. The agent waits for authentication to finish, then returns the result to the client.
 
@@ -60,7 +60,7 @@ The authentication sequence is:
 The proposal builds on the agent's existing authentication method and `authenticate` handler.
 The changes below let the client open the browser for that flow.
 
-### 1. Send the sign-in URL and endpoints
+### 1. Send the sign-in URL and ports
 
 Start your authentication flow. If it uses loopback listeners, wait until all required listeners accept connections.
 Then send a request-scoped [URL elicitation]:
@@ -76,11 +76,7 @@ Then send a request-scoped [URL elicitation]:
     "elicitationId": "browser-9c1e",
     "url": "http://127.0.0.1:53682/signin?nonce=example",
     "message": "Sign in to Example in your browser.",
-    "_meta": {
-      "loopback-endpoints": [
-        { "host": "127.0.0.1", "port": 53682 }
-      ]
-    }
+    "_meta": { "loopback-ports": [53682] }
   }
 }
 ```
@@ -91,38 +87,26 @@ Then send a request-scoped [URL elicitation]:
 | `elicitationId` | A unique identifier for this browser interaction. |
 | `url` | The initial URL the user needs to open, such as a provider authorization URL or an agent sign-in page. |
 | `message` | Instructions for the user, including a verification code when required. |
-| `_meta["loopback-endpoints"]` | The exact loopback destinations needed during this attempt, as `{ "host": "127.0.0.1", "port": 53682 }` objects. |
+| `_meta["loopback-ports"]` | A JSON array of the loopback ports needed during this attempt, such as `[53682]`. |
 
-For each listener, report:
+Report the assigned TCP ports as JSON integers from 1 to 65535. List each port once.
+Include the callback port and any ports for later pages, such as account selection, license approval, or confirmation.
+For example, a callback on port `53682` followed by a license page on port `53683` requires `[53682, 53683]`.
 
-- `host`: the literal loopback IP address where the client must connect on the agent machine.
-  Use an IPv4 address in `127.0.0.0/8`, or `::1` for IPv6. Write IPv6 without brackets in this field.
-- `port`: the assigned TCP port, as a JSON integer from 1 to 65535.
-
-Read these values after the listener starts. For a wildcard listener, report a concrete loopback address that reaches it.
-Each port has one destination per attempt. List each endpoint once.
-Include the callback listener and any listeners for later pages, such as account selection, license approval, or confirmation.
-For example, a callback and a later license page require two entries:
-
-```json
-"loopback-endpoints": [
-  { "host": "127.0.0.1", "port": 53682 },
-  { "host": "::1", "port": 53683 }
-]
-```
-
-Pass the existing sign-in URL unchanged. It can point to the provider or an agent page.
+Agent listeners and their browser URLs must use only `127.0.0.1` or `::1`.
+Use brackets around IPv6 in URLs, for example `http://[::1]:53682/callback`.
+`localhost`, wildcard addresses, and other loopback addresses are outside this contract.
+This restriction applies to agent listeners. The initial sign-in URL can point to an external identity provider.
 For a flow with no loopback listeners, use an empty array or omit the metadata.
 Delegate browser opening to the client for this flow.
 
 JetBrains will implement these client rules:
 
-- Prepare forwarding before opening the browser. Preserve the declared port numbers.
-- Forward each port to its exact declared `host` on the agent machine.
-- Accept local browser connections on the declared host and the standard loopback addresses supported by the client machine, at that port.
-  These addresses include `127.0.0.1` and `::1`. All connections forward to the declared destination, including connections from URLs that use `localhost`.
-  The client does not resolve `localhost` on the agent machine.
-- Reject invalid endpoints, conflicting destinations for one port, or failed forwarding setup. Report the failure and release any connections already prepared.
+- Prepare IPv4 and IPv6 loopback forwarding for each declared port before opening the browser.
+- Forward `127.0.0.1:port` to `127.0.0.1:port` on the agent machine.
+- Forward `[::1]:port` to `[::1]:port` on the agent machine.
+- Preserve the address family and port. Use these fixed mappings without hostname resolution or address probing.
+- Reject invalid ports or failed forwarding setup. Report the failure and release any connections already prepared.
 
 ### 2. Complete authentication
 
@@ -154,14 +138,14 @@ Our client will allow pending responses to finish when it closes the forwarding 
 - Handle `$/cancel_request` for the owning `authenticate` request, including cancellation after elicitation acceptance.
 - Stop polling and release listeners when the request is cancelled, expires, or the ACP connection closes.
 - Send a new elicitation for every retry, using the new authentication request ID and a new elicitation ID.
-- If a retry resumes a pending provider flow, report its current URL and complete endpoint list again.
+- If a retry resumes a pending provider flow, report its current URL and complete port list again.
 
 ## How this applies to your authentication flow
 
-| Existing flow | URL to report | Endpoints to report |
+| Existing flow | URL to report | Ports to report |
 | --- | --- | --- |
-| Agent-hosted sign-in page | The sign-in page URL | The page's listener and any later loopback listeners |
-| Provider redirects to an agent callback | The provider authorization URL | The callback listener and any later loopback listeners |
+| Agent-hosted sign-in page | The sign-in page URL | The page's port and any later loopback ports |
+| Provider redirects to an agent callback | The provider authorization URL | The callback port and any later loopback ports |
 | Browser approval with agent polling | The provider approval URL | Empty list |
 | Device authorization | The verification URL, with the user code in `message` | Empty list or omitted metadata |
 
@@ -176,7 +160,7 @@ The [TypeScript mock agent](../README.md) demonstrates the vendor-side changes w
 Its `loopback`, `redirect`, `device`, and `polling` scenarios correspond to the flows above.
 Start with [`src/authentication.ts`](../src/authentication.ts) to see the request, completion, cancellation, and cleanup sequence.
 
-The mock reports addresses from its running listeners and supports IPv4 and IPv6 through `--loopback-host`.
+The mock reports ports from its running listeners. Set `--loopback-host` to `127.0.0.1` or `::1` to choose the listener address.
 
 [RFC 8628]: https://datatracker.ietf.org/doc/html/rfc8628
 [URL elicitation]: https://agentclientprotocol.com/rfds/elicitation

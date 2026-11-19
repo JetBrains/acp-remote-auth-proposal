@@ -23,7 +23,7 @@ export async function runDemo(options: AgentOptions): Promise<void> {
     }
     console.log(params.message);
     console.log(`Open this URL: ${params.url}`);
-    console.log(`Declared loopback endpoints: ${JSON.stringify(params._meta?.["loopback-endpoints"] ?? [])}`);
+    console.log(`Declared loopback ports: ${JSON.stringify(params._meta?.["loopback-ports"] ?? [])}`);
     return { action: "accept" };
   });
 
@@ -38,7 +38,7 @@ export async function runDemo(options: AgentOptions): Promise<void> {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: {
         elicitation: { url: {} },
-        _meta: { "user-colocated": false, "loopback-endpoints": true },
+        _meta: { "user-colocated": false, "loopback-ports": true },
       },
     });
     await connection.agent.request("authenticate", { methodId: options.scenario });

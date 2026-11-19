@@ -53,7 +53,7 @@ export async function prepareRedirectAttempt(issuer: string, signal: AbortSignal
 
     return {
       url: new URL(login.path, issuer).href,
-      endpoints: [licensePage.address, callback.address],
+      ports: [licensePage.address.port, callback.address.port],
       message: "Approve the login, then complete the license page.",
       waitForApproval: licensePage.waitForApproval,
       close,

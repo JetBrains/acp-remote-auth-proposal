@@ -1,4 +1,4 @@
-import type { LoopbackEndpoint } from "./loopback.js";
+import { isLoopbackHost } from "./loopback.js";
 import { prepareLoopbackAttempt } from "./scenarios/loopback.js";
 import { preparePollingAttempt } from "./scenarios/polling.js";
 import { prepareRedirectAttempt } from "./scenarios/redirect.js";
@@ -9,7 +9,7 @@ export type Scenario = typeof scenarios[number];
 /** Owns the browser URL and every resource needed for one sign-in attempt. */
 export interface AuthAttempt {
   url: string;
-  endpoints: LoopbackEndpoint[];
+  ports: number[];
   message: string;
   waitForApproval(signal: AbortSignal): Promise<void>;
   close(): Promise<void>;
@@ -25,6 +25,9 @@ export async function prepareAttempt(
   signal: AbortSignal,
   loopbackHost = "127.0.0.1",
 ): Promise<AuthAttempt> {
+  if (!isLoopbackHost(loopbackHost)) {
+    throw new Error("The listener host must be 127.0.0.1 or ::1.");
+  }
   if (scenario === "loopback") {
     return prepareLoopbackAttempt(loopbackHost);
   }

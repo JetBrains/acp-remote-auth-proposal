@@ -19,7 +19,7 @@ export function supportsRemoteAuth(capabilities: ClientCapabilities | undefined,
   const needsForwarding = scenario === "loopback" || scenario === "redirect";
   return capabilities?.elicitation?.url != null &&
     capabilities?._meta?.["user-colocated"] === false &&
-    (!needsForwarding || capabilities?._meta?.["loopback-endpoints"] === true);
+    (!needsForwarding || capabilities?._meta?.["loopback-ports"] === true);
 }
 
 /** Runs one authentication request and closes its resources before returning. */
@@ -36,7 +36,7 @@ export async function authenticate(
   let attempt: AuthAttempt | undefined;
 
   try {
-    // All callback listeners must be ready before the client receives their endpoints.
+    // All callback listeners must be ready before the client receives their ports.
     attempt = await prepareAttempt(options.scenario, options.issuer, signal, options.loopbackHost);
     signal.throwIfAborted();
 
@@ -49,9 +49,9 @@ export async function authenticate(
       url: attempt.url,
     };
 
-    // Device omits endpoint metadata. Other scenarios declare an array, even when it is empty.
+    // Device omits port metadata. Other scenarios declare an array, even when it is empty.
     if (options.scenario !== "device") {
-      elicitation._meta = { "loopback-endpoints": attempt.endpoints };
+      elicitation._meta = { "loopback-ports": attempt.ports };
     }
 
     const response = await context.client.request("elicitation/create", elicitation, {

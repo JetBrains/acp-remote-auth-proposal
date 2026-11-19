@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loopbackOrigin, type LoopbackEndpoint } from "../src/loopback.js";
 import { scenarios } from "../src/scenarios.js";
 import { startExample } from "./support/harness.js";
 
@@ -21,11 +20,11 @@ function hasErrorCode(expected: number) {
     error !== null && "code" in error && error.code === expected;
 }
 
-async function completeRedirectFlow(approval: Response, endpoints: LoopbackEndpoint[]): Promise<void> {
+async function completeRedirectFlow(approval: Response, ports: number[]): Promise<void> {
   assert.equal(approval.status, 303);
   const callback = approval.headers.get("location");
   assert(callback);
-  assert(endpoints.some(endpoint => loopbackOrigin(endpoint) === new URL(callback).origin));
+  assert(ports.includes(Number(new URL(callback).port)));
 
   const invalidCallback = new URL(callback);
   invalidCallback.searchParams.set("state", "wrong");
@@ -35,7 +34,7 @@ async function completeRedirectFlow(approval: Response, endpoints: LoopbackEndpo
   assert.equal(redirected.status, 303);
   const licensePage = redirected.headers.get("location");
   assert(licensePage);
-  assert(endpoints.some(endpoint => loopbackOrigin(endpoint) === new URL(licensePage).origin));
+  assert(ports.includes(Number(new URL(licensePage).port)));
   assert.equal((await visitPage(licensePage)).status, 200);
 
   const completed = await visitPage(licensePage, "POST");
@@ -59,9 +58,9 @@ for (const scenario of scenarios) {
     assert("requestId" in params);
     assert.equal(params.requestId, authRequest.id);
 
-    const endpoints = (params._meta?.["loopback-endpoints"] ?? []) as LoopbackEndpoint[];
+    const ports = (params._meta?.["loopback-ports"] ?? []) as number[];
     const expectedPortCount = scenario === "loopback" ? 1 : scenario === "redirect" ? 2 : 0;
-    assert.equal(endpoints.length, expectedPortCount);
+    assert.equal(ports.length, expectedPortCount);
     assert.equal(params._meta === undefined, scenario === "device");
     if (scenario === "device") {
       assert.match(params.message, /[A-F0-9]{8}/);
@@ -74,14 +73,14 @@ for (const scenario of scenarios) {
 
     const approval = await visitPage(params.url, "POST", scenario === "redirect" ? "manual" : "follow");
     if (scenario === "redirect") {
-      await completeRedirectFlow(approval, endpoints);
+      await completeRedirectFlow(approval, ports);
     } else {
       assert.equal(approval.status, 200);
     }
     await authentication;
     assert.deepEqual(example.completions, [params.elicitationId]);
-    for (const endpoint of endpoints) {
-      await assertPageClosed(`${loopbackOrigin(endpoint)}/`);
+    for (const port of ports) {
+      await assertPageClosed(`http://127.0.0.1:${port}/`);
     }
 
     const session = await agent.buildSession(process.cwd()).start();
@@ -139,9 +138,9 @@ for (const scenario of scenarios) {
       } else {
         assert.equal((await visitPage(request.params.url)).status, 404);
       }
-      const endpoints = (request.params._meta?.["loopback-endpoints"] ?? []) as LoopbackEndpoint[];
-      for (const endpoint of endpoints) {
-        await assertPageClosed(`${loopbackOrigin(endpoint)}/`);
+      const ports = (request.params._meta?.["loopback-ports"] ?? []) as number[];
+      for (const port of ports) {
+        await assertPageClosed(`http://127.0.0.1:${port}/`);
       }
       await assert.rejects(
         agent.request("session/new", { cwd: process.cwd(), mcpServers: [] }),
