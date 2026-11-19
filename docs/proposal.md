@@ -102,11 +102,17 @@ Delegate browser opening to the client for this flow.
 
 JetBrains will implement these client rules:
 
-- Prepare IPv4 and IPv6 loopback forwarding for each declared port before opening the browser.
+- Prepare IPv4 and IPv6 loopback forwarding for each declared port before opening the browser or returning `accept`.
 - Forward `127.0.0.1:port` to `127.0.0.1:port` on the agent machine.
 - Forward `[::1]:port` to `[::1]:port` on the agent machine.
 - Preserve the address family and port. Use these fixed mappings without hostname resolution or address probing.
-- Reject invalid ports or failed forwarding setup. Report the failure and release any connections already prepared.
+- Return a JSON-RPC error with code `-32602` (Invalid params) for invalid ports.
+
+If forwarding setup fails, the client returns a JSON-RPC error for `elicitation/create` with code `-32603` (Internal error).
+The message explains the cause, for example: "Cannot forward local port 53682: port already in use."
+The client displays the failure to the user and releases any forwarding connections already prepared.
+The agent ends the authentication attempt with an error and releases its listeners and polling tasks.
+This response reports a client failure. The `decline` and `cancel` actions describe the user's choices.
 
 ### 2. Complete authentication
 
